@@ -56,6 +56,7 @@ ORIGIN_HUB_FACTORS = {
     "LTN": 0.85,
     "MAN": 0.92,
     "LPL": 0.90,
+    "BHX": 0.96,
     "BHM": 0.96,
     "BRS": 1.00,
     "EMA": 0.98,
@@ -83,6 +84,12 @@ ORIGIN_DIRECT_COUNTRIES = {
         "Poland", "Hungary", "Denmark", "Norway", "Sweden", "Greece",
         "Turkey", "Iceland", "Cyprus", "Malta", "Morocco", "Egypt",
         "United States of America", "Canada", "United Arab Emirates", "Qatar",
+        "United Kingdom", "UK (EIHL)"
+    },
+    "BHX": {
+        "Spain", "Portugal", "France", "Italy", "Ireland", "Netherlands",
+        "Switzerland", "Germany", "Austria", "Czech Republic", "Czechia",
+        "Poland", "Hungary", "Greece", "Turkey", "Cyprus", "United Arab Emirates",
         "United Kingdom", "UK (EIHL)"
     },
     "BHM": {

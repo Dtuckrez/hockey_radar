@@ -494,9 +494,13 @@ class AlertPlannerView(QWidget):
 
         self.c_origin = QComboBox()
         self.c_origin.setFixedHeight(28)
-        self.c_origin.setMinimumWidth(160)
+        self.c_origin.setMinimumWidth(180)
         self._populate_create_origins("flight")
-        self.c_origin.currentIndexChanged.connect(self._on_departure_airport_changed)
+        # Select active origin from config
+        cur_orig = self.pricing_engine.config.get("origin", "LON")
+        init_idx = self.c_origin.findData(cur_orig)
+        if init_idx >= 0:
+            self.c_origin.setCurrentIndex(init_idx)
         r_inputs1.addWidget(self.c_origin, 2)
 
         lbl_arrow = QLabel("➔")
@@ -513,24 +517,24 @@ class AlertPlannerView(QWidget):
         if self.c_dest.lineEdit():
             self.c_dest.lineEdit().setPlaceholderText("Select or enter destination airport (e.g. YYZ)...")
         self.c_dest.setFixedHeight(28)
-        self.c_dest.setMinimumWidth(180)
-        self._populate_create_destinations("flight")
-        r_inputs1.addWidget(self.c_dest, 2)
+        self.c_dest.setMinimumWidth(220)
+        self._populate_create_destinations("flight", origin_code=cur_orig)
+        r_inputs1.addWidget(self.c_dest, 3)
 
         cd_l.addLayout(r_inputs1)
 
-        # Row 2: Trip Type Dropdown, Dates (Dep + Ret), Return Airport Dropdown, Threshold & Submit Button
+        # Row 2: Trip Type, Dates (Dep + Ret), Return Airport Dropdown
         r_inputs2 = QHBoxLayout()
         r_inputs2.setSpacing(8)
 
-        # 1. Trip Type Dropdown (Replaces bare checkbox with clean dropdown)
-        lbl_trip_type = QLabel("Trip:")
+        # 1. Trip Type Dropdown (Round-Trip vs One-Way)
+        lbl_trip_type = QLabel("Trip Type:")
         lbl_trip_type.setStyleSheet("font-size: 11px; font-weight: bold; color: #94a3b8;")
         r_inputs2.addWidget(lbl_trip_type)
 
         self.c_trip_type = QComboBox()
         self.c_trip_type.setFixedHeight(28)
-        self.c_trip_type.setMinimumWidth(155)
+        self.c_trip_type.setMinimumWidth(165)
         self.c_trip_type.addItem("🔁 Return Trip (Round-Trip)", "round_trip")
         self.c_trip_type.addItem("➡️ One-Way Trip", "one_way")
         self.c_trip_type.setStyleSheet("font-size: 11px; font-weight: bold; color: #38bdf8;")
@@ -543,7 +547,7 @@ class AlertPlannerView(QWidget):
         self.chk_round_trip.setVisible(False)
         self.chk_round_trip.toggled.connect(self._on_round_trip_toggled)
 
-        lbl_date = QLabel("Dep:")
+        lbl_date = QLabel("Outbound:")
         lbl_date.setStyleSheet("font-size: 10.5px; color: #94a3b8; font-weight: 600;")
         r_inputs2.addWidget(lbl_date)
 
@@ -553,10 +557,11 @@ class AlertPlannerView(QWidget):
         dep_default = QDate.currentDate().addDays(14)
         self.c_date_dep.setDate(dep_default)
         self.c_date_dep.setFixedHeight(28)
+        self.c_date_dep.setMinimumWidth(115)
         self.c_date_dep.dateChanged.connect(self._on_dep_date_changed)
         r_inputs2.addWidget(self.c_date_dep)
 
-        self.lbl_ret = QLabel("Ret:")
+        self.lbl_ret = QLabel("Return:")
         self.lbl_ret.setStyleSheet("font-size: 10.5px; color: #94a3b8; font-weight: 600;")
         r_inputs2.addWidget(self.lbl_ret)
 
@@ -565,6 +570,7 @@ class AlertPlannerView(QWidget):
         self.c_date_ret.setDisplayFormat("yyyy-MM-dd")
         self.c_date_ret.setDate(dep_default.addDays(3))
         self.c_date_ret.setFixedHeight(28)
+        self.c_date_ret.setMinimumWidth(115)
         r_inputs2.addWidget(self.c_date_ret)
 
         # Return Airport Dropdown (Populated based on departure airport)
@@ -574,13 +580,23 @@ class AlertPlannerView(QWidget):
 
         self.c_ret_origin = QComboBox()
         self.c_ret_origin.setFixedHeight(28)
-        self.c_ret_origin.setMinimumWidth(160)
-        self._update_return_origin_choices("flight")
-        r_inputs2.addWidget(self.c_ret_origin)
+        self.c_ret_origin.setMinimumWidth(180)
+        self._update_return_origin_choices("flight", origin_code=cur_orig)
+        r_inputs2.addWidget(self.c_ret_origin, 1)
+
+        # Connect departure origin signal now that all partner controls (c_dest, c_ret_origin) are initialized
+        self.c_origin.currentIndexChanged.connect(self._on_departure_airport_changed)
+
+        r_inputs2.addStretch()
+        cd_l.addLayout(r_inputs2)
+
+        # Row 3: Target Threshold, Quality Filters & Activate Button
+        r_inputs3 = QHBoxLayout()
+        r_inputs3.setSpacing(10)
 
         lbl_tgt = QLabel("Alert Threshold:")
         lbl_tgt.setStyleSheet("font-size: 10.5px; color: #94a3b8; font-weight: bold;")
-        r_inputs2.addWidget(lbl_tgt)
+        r_inputs3.addWidget(lbl_tgt)
 
         self.c_spin_target = QSpinBox()
         self.c_spin_target.setRange(10, 5000)
@@ -588,38 +604,32 @@ class AlertPlannerView(QWidget):
         self.c_spin_target.setPrefix("£ ")
         self.c_spin_target.setFixedHeight(28)
         self.c_spin_target.setFixedWidth(85)
-        r_inputs2.addWidget(self.c_spin_target)
+        r_inputs3.addWidget(self.c_spin_target)
 
-        r_inputs2.addStretch()
-
-        self.btn_save_new = QPushButton("🔔 Activate Alert")
-        self.btn_save_new.setFixedHeight(28)
-        self.btn_save_new.setStyleSheet("background: #0284c7; color: #ffffff; font-weight: bold; font-size: 11px; border-radius: 5px; padding: 2px 14px;")
-        self.btn_save_new.clicked.connect(self.on_submit_new_alert)
-        r_inputs2.addWidget(self.btn_save_new)
-
-        cd_l.addLayout(r_inputs2)
-
-        # Filters Row
-        r_opts = QHBoxLayout()
-        r_opts.setSpacing(12)
-        self.chk_flagships = QCheckBox("Prefer Top Airlines (British Airways, Cathay, Virgin, Lufthansa)")
+        self.chk_flagships = QCheckBox("Prefer Top Airlines (BA, Cathay, Virgin, Air Canada)")
         self.chk_flagships.setChecked(True)
         self.chk_flagships.setStyleSheet("font-size: 10.5px; color: #cbd5e1;")
-        r_opts.addWidget(self.chk_flagships)
+        r_inputs3.addWidget(self.chk_flagships)
 
-        self.chk_avoid_detour = QCheckBox("Filter long layover detour carriers (Air China, etc.)")
+        self.chk_avoid_detour = QCheckBox("Filter Detour Airlines")
         self.chk_avoid_detour.setChecked(True)
         self.chk_avoid_detour.setStyleSheet("font-size: 10.5px; color: #cbd5e1;")
-        r_opts.addWidget(self.chk_avoid_detour)
+        r_inputs3.addWidget(self.chk_avoid_detour)
 
         self.chk_direct = QCheckBox("Direct nonstop only")
         self.chk_direct.setChecked(False)
         self.chk_direct.setStyleSheet("font-size: 10.5px; color: #cbd5e1;")
-        r_opts.addWidget(self.chk_direct)
-        r_opts.addStretch()
+        r_inputs3.addWidget(self.chk_direct)
 
-        cd_l.addLayout(r_opts)
+        r_inputs3.addStretch()
+
+        self.btn_save_new = QPushButton("🔔 Activate Route Alert")
+        self.btn_save_new.setFixedHeight(28)
+        self.btn_save_new.setStyleSheet("background: #0284c7; color: #ffffff; font-weight: bold; font-size: 11px; border-radius: 5px; padding: 2px 16px;")
+        self.btn_save_new.clicked.connect(self.on_submit_new_alert)
+        r_inputs3.addWidget(self.btn_save_new)
+
+        cd_l.addLayout(r_inputs3)
         root.addWidget(self.create_drawer)
 
         # 3. Main Vertical Splitter: TOP HALF = Alerts, BOTTOM HALF = Graph & AI Telemetry
@@ -916,10 +926,24 @@ class AlertPlannerView(QWidget):
     def _on_departure_airport_changed(self, idx=0):
         if getattr(self, "_populating_origins", False):
             return
+        if not hasattr(self, "c_origin") or not hasattr(self, "c_dest") or not hasattr(self, "c_ret_origin"):
+            return
         mode = "flight" if hasattr(self, "btn_m_flight") and self.btn_m_flight.isChecked() else "train"
         orig_code = self.c_origin.currentData() or "LON"
         self._populate_create_destinations(mode, origin_code=orig_code)
         self._update_return_origin_choices(mode, origin_code=orig_code)
+
+    def set_departure_origin(self, origin_code):
+        if not hasattr(self, "c_origin") or not origin_code:
+            return
+        idx = self.c_origin.findData(origin_code)
+        if idx >= 0:
+            if self.c_origin.currentIndex() != idx:
+                self.c_origin.setCurrentIndex(idx)
+            else:
+                mode = "flight" if hasattr(self, "btn_m_flight") and self.btn_m_flight.isChecked() else "train"
+                self._populate_create_destinations(mode, origin_code=origin_code)
+                self._update_return_origin_choices(mode, origin_code=origin_code)
 
     def set_create_mode(self, mode):
         self.btn_m_flight.setChecked(mode == "flight")
@@ -976,6 +1000,8 @@ class AlertPlannerView(QWidget):
         self.c_ret_origin.blockSignals(False)
 
     def _populate_create_destinations(self, mode, origin_code=None):
+        if not hasattr(self, "c_dest"):
+            return
         self.c_dest.blockSignals(True)
         self.c_dest.clear()
         orig = (origin_code or (self.c_origin.currentData() if hasattr(self, "c_origin") else "LON") or "LON").upper()

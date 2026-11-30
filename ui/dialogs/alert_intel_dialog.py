@@ -11,7 +11,7 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, QTimer, QDate
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFrame, QScrollArea, QWidget, QSpinBox, QDateEdit, QCheckBox, QComboBox
+    QFrame, QScrollArea, QWidget, QSpinBox, QDateEdit, QCheckBox, QComboBox, QGridLayout
 )
 from PyQt6.QtGui import QCursor
 
@@ -28,8 +28,8 @@ class AlertRouteIntelDialog(QDialog):
         mode = "Flight" if self.alert.get("mode") == "flight" else "Train"
 
         self.setWindowTitle(f"{mode} Alert Intel • {orig} ➔ {dest}")
-        self.resize(750, 620)
-        self.setMinimumSize(620, 500)
+        self.resize(800, 680)
+        self.setMinimumSize(720, 520)
         self.init_ui()
 
     def init_ui(self):
@@ -103,6 +103,7 @@ class AlertRouteIntelDialog(QDialog):
         # 2. Scrollable Body
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         scroll_content = QWidget()
         scl = QVBoxLayout(scroll_content)
@@ -192,28 +193,45 @@ class AlertRouteIntelDialog(QDialog):
         dc_hdr.addStretch()
         dcl.addLayout(dc_hdr)
 
-        dates_edit_row = QHBoxLayout()
-        dates_edit_row.setSpacing(8)
+        # Row 1: Trip Type & Update Action
+        dates_row1 = QHBoxLayout()
+        dates_row1.setSpacing(8)
 
-        lbl_type = QLabel("Trip:")
+        lbl_type = QLabel("Trip Type:")
         lbl_type.setStyleSheet("font-size: 11px; font-weight: 600;")
-        dates_edit_row.addWidget(lbl_type)
+        dates_row1.addWidget(lbl_type)
 
         self.c_trip_type = QComboBox()
         self.c_trip_type.setFixedHeight(28)
+        self.c_trip_type.setMinimumWidth(160)
         self.c_trip_type.addItem("🔁 Return Trip (Round-Trip)", "round_trip")
         self.c_trip_type.addItem("➡️ One-Way Trip", "one_way")
         self.c_trip_type.setCurrentIndex(0 if bool(r_date) else 1)
-        dates_edit_row.addWidget(self.c_trip_type)
+        dates_row1.addWidget(self.c_trip_type)
 
         self.chk_round_trip = QCheckBox("Return Flight")
         self.chk_round_trip.setChecked(bool(r_date))
         self.chk_round_trip.setVisible(False)
-        dates_edit_row.addWidget(self.chk_round_trip)
+        dates_row1.addWidget(self.chk_round_trip)
+
+        dates_row1.addStretch()
+
+        self.btn_save_dates = QPushButton("Update Travel Dates ✓")
+        self.btn_save_dates.setProperty("class", "secondaryBtn")
+        self.btn_save_dates.setFixedHeight(28)
+        self.btn_save_dates.setMinimumWidth(140)
+        self.btn_save_dates.clicked.connect(self.on_update_dates)
+        dates_row1.addWidget(self.btn_save_dates)
+
+        dcl.addLayout(dates_row1)
+
+        # Row 2: Travel Dates (Outbound & Return)
+        dates_row2 = QHBoxLayout()
+        dates_row2.setSpacing(8)
 
         lbl_dep = QLabel("Outbound:")
         lbl_dep.setStyleSheet("font-size: 11px; font-weight: 600;")
-        dates_edit_row.addWidget(lbl_dep)
+        dates_row2.addWidget(lbl_dep)
 
         self.edit_date_dep = QDateEdit()
         self.edit_date_dep.setCalendarPopup(True)
@@ -221,11 +239,12 @@ class AlertRouteIntelDialog(QDialog):
         d_out_val = QDate.fromString(s_date, "yyyy-MM-dd") if s_date else QDate.currentDate()
         self.edit_date_dep.setDate(d_out_val if d_out_val.isValid() else QDate.currentDate())
         self.edit_date_dep.setFixedHeight(28)
-        dates_edit_row.addWidget(self.edit_date_dep)
+        self.edit_date_dep.setFixedWidth(115)
+        dates_row2.addWidget(self.edit_date_dep)
 
-        self.lbl_ret = QLabel("Return Date:")
+        self.lbl_ret = QLabel("Return:")
         self.lbl_ret.setStyleSheet("font-size: 11px; font-weight: 600;")
-        dates_edit_row.addWidget(self.lbl_ret)
+        dates_row2.addWidget(self.lbl_ret)
 
         self.edit_date_ret = QDateEdit()
         self.edit_date_ret.setCalendarPopup(True)
@@ -233,34 +252,35 @@ class AlertRouteIntelDialog(QDialog):
         d_ret_val = QDate.fromString(r_date, "yyyy-MM-dd") if r_date else self.edit_date_dep.date().addDays(3)
         self.edit_date_ret.setDate(d_ret_val if d_ret_val.isValid() else self.edit_date_dep.date().addDays(3))
         self.edit_date_ret.setFixedHeight(28)
+        self.edit_date_ret.setFixedWidth(115)
         self.lbl_ret.setVisible(bool(r_date))
         self.edit_date_ret.setVisible(bool(r_date))
-        dates_edit_row.addWidget(self.edit_date_ret)
+        dates_row2.addWidget(self.edit_date_ret)
+        dates_row2.addStretch()
+
+        dcl.addLayout(dates_row2)
+
+        # Row 3: Return Airport Destination
+        dates_row3 = QHBoxLayout()
+        dates_row3.setSpacing(8)
 
         self.lbl_ret_airport = QLabel("Return To:")
         self.lbl_ret_airport.setStyleSheet("font-size: 11px; font-weight: 600;")
-        dates_edit_row.addWidget(self.lbl_ret_airport)
+        dates_row3.addWidget(self.lbl_ret_airport)
 
         self.c_ret_origin = QComboBox()
         self.c_ret_origin.setFixedHeight(28)
-        self.c_ret_origin.setMinimumWidth(150)
+        self.c_ret_origin.setMinimumWidth(200)
         self._populate_ret_origin_choices()
         self.lbl_ret_airport.setVisible(bool(r_date))
         self.c_ret_origin.setVisible(bool(r_date))
-        dates_edit_row.addWidget(self.c_ret_origin)
+        dates_row3.addWidget(self.c_ret_origin, 1)
 
         self.c_trip_type.currentIndexChanged.connect(self._on_trip_type_changed)
         self.chk_round_trip.toggled.connect(self._on_rt_toggled)
         self.edit_date_dep.dateChanged.connect(self._on_dep_changed)
 
-        self.btn_save_dates = QPushButton("Update Travel Dates")
-        self.btn_save_dates.setProperty("class", "secondaryBtn")
-        self.btn_save_dates.setFixedHeight(28)
-        self.btn_save_dates.clicked.connect(self.on_update_dates)
-        dates_edit_row.addWidget(self.btn_save_dates)
-        dates_edit_row.addStretch()
-
-        dcl.addLayout(dates_edit_row)
+        dcl.addLayout(dates_row3)
         scl.addWidget(dates_card)
 
         # Card C: Search & Book Across Providers
@@ -330,11 +350,14 @@ class AlertRouteIntelDialog(QDialog):
                 f"background: {'#181a24' if self.is_dark else '#ffffff'}; "
                 f"border-radius: 8px; padding: 10px 12px; border: 1px solid {'#2e3446' if self.is_dark else '#e2e8f0'};"
             )
-            acl = QHBoxLayout(air_card)
+            acl = QVBoxLayout(air_card)
             acl.setSpacing(6)
             acl_lbl = QLabel("<b>Airlines Direct:</b>")
-            acl_lbl.setStyleSheet(f"font-size: 11px; color: {'#94a3b8' if self.is_dark else '#64748b'};")
+            acl_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {'#94a3b8' if self.is_dark else '#64748b'};")
             acl.addWidget(acl_lbl)
+
+            c_grid = QGridLayout()
+            c_grid.setSpacing(6)
 
             dest_code = (self.alert.get("destination") or "").upper()
             is_canada = any(c in dest_code for c in ["YYZ", "YUL", "YVR", "YYC", "YEG", "YOW", "YWG", "YHZ"])
@@ -359,14 +382,14 @@ class AlertRouteIntelDialog(QDialog):
                 carriers.append(("Ryanair", self.portal_urls.get("ryanair") or "https://www.ryanair.com"))
                 carriers.append(("KLM", self.portal_urls.get("klm") or "https://www.klm.co.uk"))
                 carriers.append(("Lufthansa", self.portal_urls.get("lufthansa") or "https://www.lufthansa.com"))
-            for name, url in carriers:
+            for idx, (name, url) in enumerate(carriers):
                 cb = QPushButton(name)
                 cb.setProperty("class", "secondaryBtn")
-                cb.setFixedHeight(24)
+                cb.setFixedHeight(26)
                 cb.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
                 cb.clicked.connect(lambda _, u=url: webbrowser.open(u))
-                acl.addWidget(cb)
-            acl.addStretch()
+                c_grid.addWidget(cb, idx // 3, idx % 3)
+            acl.addLayout(c_grid)
             scl.addWidget(air_card)
 
         scl.addStretch()

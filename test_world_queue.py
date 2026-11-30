@@ -59,10 +59,10 @@ def test_world_destinations_engine():
     print(f"      Greenland: Status={res_gl['status']}, Price={res_gl['price_gbp']}")
 
     # Test origin calibration factor (LON vs BRS)
-    res_es_brs = get_world_flight_price("Spain", "BRS", engine, DATA_WEEKENDS)
-    res_es_lon = get_world_flight_price("Spain", "LON", engine, DATA_WEEKENDS)
+    res_es_brs = get_world_flight_price("Brazil", "BRS", engine, DATA_WEEKENDS)
+    res_es_lon = get_world_flight_price("Brazil", "LON", engine, DATA_WEEKENDS)
     assert res_es_lon["price_gbp"] <= res_es_brs["price_gbp"]
-    print(f"      Origin Hub Calibration: Spain BRS=£{res_es_brs['price_gbp']} vs LON=£{res_es_lon['price_gbp']}: OK")
+    print(f"      Origin Hub Calibration: Brazil BRS=£{res_es_brs['price_gbp']} vs LON=£{res_es_lon['price_gbp']}: OK")
 
 def test_queue_worker_lifecycle():
     print("[2/6] Testing WorldFlightQueueWorker Lifecycle & Prioritization...")

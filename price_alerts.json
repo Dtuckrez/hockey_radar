@@ -285,9 +285,9 @@
       }
     ],
     "booking_url": "https://www.google.com/travel/flights?tfs=GhoSCjIwMjctMDEtMTRqBRIDTEhScgUSA1lZWhoaEgoyMDI3LTAxLTE4agUSA1lZWnIFEgNMSFJCAQFIAZgBAQ%3D%3D&hl=en-GB&curr=GBP",
-    "id": "alert_fl_lhr_yyz_e276f4",
-    "created_at": "2026-11-30T13:08:58.547864",
-    "last_checked": "2026-11-30T13:08:58.547864"
+    "id": "alert_fl_lhr_yyz_d07fd4",
+    "created_at": "2026-11-30T14:34:55.835227",
+    "last_checked": "2026-11-30T14:34:55.835227"
   },
   {
     "mode": "flight",
@@ -332,8 +332,8 @@
       }
     ],
     "booking_url": "https://www.google.com/travel/flights?tfs=GhoSCjIwMjctMDItMTBqBRIDTEhScgUSA1lZWhoaEgoyMDI3LTAyLTE4agUSA1lZWnIFEgNMR1dCAQFIAZgBAQ%3D%3D&hl=en-GB&curr=GBP",
-    "id": "alert_fl_lhr_yyz_eddedf",
-    "created_at": "2026-11-30T13:08:58.647154",
-    "last_checked": "2026-11-30T13:08:58.647154"
+    "id": "alert_fl_lhr_yyz_2096d9",
+    "created_at": "2026-11-30T14:34:55.938772",
+    "last_checked": "2026-11-30T14:34:55.938772"
   }
 ]

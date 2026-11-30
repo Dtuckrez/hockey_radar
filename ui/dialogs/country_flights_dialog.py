@@ -10,13 +10,26 @@ from datetime import datetime, timedelta
 from PyQt6.QtCore import Qt, pyqtSignal, QDate, QTimer
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFrame, QScrollArea, QWidget, QGraphicsDropShadowEffect, QDateEdit
+    QFrame, QScrollArea, QWidget, QGraphicsDropShadowEffect, QDateEdit, QComboBox
 )
 from PyQt6.QtGui import QColor, QCursor
 from core.city_intel import get_city_intel
 from core.world_destinations import get_country_destination_data
 from core.multimodal_router import MultiModalRouter
 from ui.fixture_card import FixtureCard
+
+FLIGHT_DEPARTURE_AIRPORTS = [
+    ("LON", "London All (LON - LHR/LGW/STN)"),
+    ("LHR", "London Heathrow (LHR)"),
+    ("LGW", "London Gatwick (LGW)"),
+    ("MAN", "Manchester (MAN)"),
+    ("BRS", "Bristol (BRS)"),
+    ("BHX", "Birmingham (BHX)"),
+    ("EDI", "Edinburgh (EDI)"),
+    ("GLA", "Glasgow (GLA)"),
+    ("NCL", "Newcastle (NCL)"),
+    ("DUB", "Dublin (DUB)"),
+]
 
 COUNTRY_FLAGS = {
     "Germany": "🇩🇪",
@@ -105,8 +118,8 @@ class CountryFlightsDialog(QDialog):
 
         flag = COUNTRY_FLAGS.get(country_name, "🌍")
         self.setWindowTitle(f"{flag} {country_name} • Flights & Travel Guide")
-        self.resize(820, 700)
-        self.setMinimumSize(660, 540)
+        self.resize(880, 720)
+        self.setMinimumSize(780, 560)
         self.init_ui()
 
     def _get_country_accent_gradient(self):
@@ -588,6 +601,24 @@ class CountryFlightsDialog(QDialog):
         date_bar = QHBoxLayout()
         date_bar.setSpacing(8)
 
+        lbl_orig = QLabel("<b>From:</b>")
+        lbl_orig.setStyleSheet(f"font-size: 11px; color: {'#94a3b8' if self.is_dark else '#475569'};")
+        date_bar.addWidget(lbl_orig)
+
+        self.origin_combo = QComboBox()
+        self.origin_combo.setFixedHeight(30)
+        self.origin_combo.setMinimumWidth(165)
+        for code, label in FLIGHT_DEPARTURE_AIRPORTS:
+            self.origin_combo.addItem(f"✈️ {label}", code)
+        orig_idx = self.origin_combo.findData(self.origin)
+        if orig_idx >= 0:
+            self.origin_combo.setCurrentIndex(orig_idx)
+        else:
+            self.origin_combo.insertItem(0, f"✈️ {self.origin}", self.origin)
+            self.origin_combo.setCurrentIndex(0)
+        self.origin_combo.currentIndexChanged.connect(self._on_origin_combo_changed)
+        date_bar.addWidget(self.origin_combo)
+
         lbl_dep = QLabel("<b>Outbound:</b>")
         lbl_dep.setStyleSheet(f"font-size: 11px; color: {'#94a3b8' if self.is_dark else '#475569'};")
         date_bar.addWidget(lbl_dep)
@@ -597,7 +628,7 @@ class CountryFlightsDialog(QDialog):
         self.dep_picker.setDisplayFormat("yyyy-MM-dd")
         self.dep_picker.setDate(QDate.fromString(s_date, "yyyy-MM-dd"))
         self.dep_picker.setMinimumHeight(30)
-        self.dep_picker.setFixedWidth(125)
+        self.dep_picker.setFixedWidth(115)
         self.dep_picker.setToolTip("Select outbound departure date")
         self.dep_picker.dateChanged.connect(self.on_dialog_dates_changed)
         date_bar.addWidget(self.dep_picker)
@@ -611,7 +642,7 @@ class CountryFlightsDialog(QDialog):
         self.ret_picker.setDisplayFormat("yyyy-MM-dd")
         self.ret_picker.setDate(QDate.fromString(e_date, "yyyy-MM-dd"))
         self.ret_picker.setMinimumHeight(30)
-        self.ret_picker.setFixedWidth(125)
+        self.ret_picker.setFixedWidth(115)
         self.ret_picker.setToolTip("Select return travel date")
         self.ret_picker.dateChanged.connect(self.on_dialog_dates_changed)
         date_bar.addWidget(self.ret_picker)
@@ -634,36 +665,26 @@ class CountryFlightsDialog(QDialog):
         # 2. Scrollable Content Area
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         scroll_content = QWidget()
+        self.scroll_content_widget = scroll_content
         scl = QVBoxLayout(scroll_content)
         scl.setContentsMargins(0, 0, 6, 0)
         scl.setSpacing(12)
+        self.scroll_layout = scl
 
-        # Section: Hero Country Flight Card (styled exactly like main hockey cards!)
-        flight_card = self.create_country_flight_card(self.flight_data)
-        scl.addWidget(flight_card)
+        # Dynamic Content Container (Flight Card + Multimodal Routes + Fixture Packages)
+        self.dynamic_container = QWidget()
+        self.dynamic_layout = QVBoxLayout(self.dynamic_container)
+        self.dynamic_layout.setContentsMargins(0, 0, 0, 0)
+        self.dynamic_layout.setSpacing(12)
+        scl.addWidget(self.dynamic_container)
 
-        # Section: Smart Cheapest Route & Rail-Hack Finder
-        self.routes_box = self.create_multimodal_routes_section()
-        if self.routes_box:
-            scl.addWidget(self.routes_box)
+        self._populate_dynamic_content()
 
-        # Section: Curated Weekend Packages (if this country has hockey matches)
-        if self.matching_trips:
-            sec_lbl = QLabel(f"<b>Curated Weekend Packages in {self.country_name} ({len(self.matching_trips)} Destinations):</b>")
-            sec_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {'#60cdff' if self.is_dark else '#0067c0'}; margin-top: 6px;")
-            scl.addWidget(sec_lbl)
-
-            for trip in self.matching_trips:
-                pricing = self.pricing_engine.get_trip_pricing(trip, origin_override=self.origin)
-                card = FixtureCard(trip, pricing, self.pricing_engine, is_dark=self.is_dark, parent=scroll_content)
-                card.view_dossier_requested.connect(self.on_trip_clicked)
-                card.custom_budget_requested.connect(self.on_budget_requested)
-                card.flight_matrix_requested.connect(self.on_matrix_requested)
-                scl.addWidget(card)
-
-        else:
+        # Section: Curated Weekend Packages or Destination Highlights
+        if not self.matching_trips:
             # Destination Guide Highlights (adapted to duration)
             city_target = self.flight_data.get("city") or self.country_name
             intel = get_city_intel(city_target) or get_city_intel(self.country_name)
@@ -728,6 +749,77 @@ class CountryFlightsDialog(QDialog):
 
         # Initialize labels with date state
         self.on_dialog_dates_changed()
+
+    def _populate_dynamic_content(self):
+        """Builds or rebuilds the hero flight card, smart routes box, and curated fixture cards."""
+        while self.dynamic_layout.count():
+            item = self.dynamic_layout.takeAt(0)
+            w = item.widget()
+            if w:
+                w.setParent(None)
+                w.deleteLater()
+
+        # Section: Hero Country Flight Card
+        self.flight_card = self.create_country_flight_card(self.flight_data)
+        self.dynamic_layout.addWidget(self.flight_card)
+
+        # Section: Smart Cheapest Route & Rail-Hack Finder
+        self.routes_box = self.create_multimodal_routes_section()
+        if self.routes_box:
+            self.dynamic_layout.addWidget(self.routes_box)
+
+        # Section: Curated Weekend Packages (if this country has hockey matches)
+        if self.matching_trips:
+            sec_lbl = QLabel(f"<b>Curated Weekend Packages in {self.country_name} ({len(self.matching_trips)} Destinations):</b>")
+            sec_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {'#60cdff' if self.is_dark else '#0067c0'}; margin-top: 6px;")
+            self.dynamic_layout.addWidget(sec_lbl)
+
+            for trip in self.matching_trips:
+                pricing = self.pricing_engine.get_trip_pricing(trip, origin_override=self.origin)
+                card = FixtureCard(trip, pricing, self.pricing_engine, is_dark=self.is_dark, parent=self.dynamic_container)
+                card.view_dossier_requested.connect(self.on_trip_clicked)
+                card.custom_budget_requested.connect(self.on_budget_requested)
+                card.flight_matrix_requested.connect(self.on_matrix_requested)
+                self.dynamic_layout.addWidget(card)
+
+    def _on_origin_combo_changed(self, idx):
+        """Triggered when the user chooses a different departure airport from the dialog's origin dropdown."""
+        new_origin = self.origin_combo.currentData()
+        if not new_origin or new_origin == self.origin:
+            return
+        self.origin = new_origin
+
+        # Re-fetch flight destination data for new departure airport
+        s_date = self.dep_picker.date().toString("yyyy-MM-dd")
+        e_date = self.ret_picker.date().toString("yyyy-MM-dd")
+        new_fd = get_country_destination_data(
+            self.country_name,
+            origin=self.origin,
+            pricing_engine=self.pricing_engine,
+            all_trips=self.all_trips,
+            custom_start_date=s_date,
+            custom_end_date=e_date
+        )
+        if new_fd:
+            self.flight_data = new_fd
+
+        # Update header subtitle banner
+        sub_text = f"Direct & Connecting Flights from <b>{self.origin}</b> • European Weekend Travel Guide"
+        if self.flight_data and self.flight_data.get("price_gbp"):
+            dates_hint = f" • <b>{self.flight_data.get('dates_formatted')}</b>" if self.flight_data.get("dates_formatted") else ""
+            sub_text = (
+                f"<b>Return Flights from {self.pricing_engine.format_money(self.flight_data['price_gbp'])}</b> "
+                f"from <b>{self.origin}</b> to <b>{self.flight_data.get('city', '')} ({self.flight_data.get('gateway', '')})</b>{dates_hint} • Travel Guide"
+            )
+        self.sub_lbl.setText(sub_text)
+
+        # Repopulate dynamic flight sections & update date labels
+        self._populate_dynamic_content()
+        self.on_dialog_dates_changed()
+
+        # Trigger live scan if not cached live
+        if not self.flight_data.get("is_live") and self.flight_data.get("gateway"):
+            QTimer.singleShot(150, self.check_live_fare_now)
 
     def update_guide_title(self, days, is_long):
         if hasattr(self, "cb_title") and self.cb_title:

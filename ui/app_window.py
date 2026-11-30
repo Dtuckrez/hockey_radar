@@ -282,6 +282,8 @@ class AppWindow(QMainWindow):
             self.top_nav.origin_combo.blockSignals(False)
 
         self.refresh_fixtures()
+        if hasattr(self, "alert_planner_view"):
+            self.alert_planner_view.set_departure_origin(new_origin)
         if hasattr(self, "hopper_view"):
             self.hopper_view.current_origin = new_origin
             self.hopper_view.tour.home_airport = new_origin
