@@ -247,9 +247,10 @@
     "origin": "LHR",
     "origin_name": "London Heathrow (LHR)",
     "destination": "YYZ",
-    "destination_name": "Toronto Pearson (YYZ) \u2022 Air Canada / BA",
+    "destination_name": "Toronto Pearson (YYZ) \u2022 Air Canada / BA Direct Nonstop",
     "date": "2027-01-14",
     "return_date": "2027-01-18",
+    "return_origin": "LHR",
     "target_price": 380,
     "current_price": 448,
     "currency": "GBP",
@@ -284,8 +285,55 @@
       }
     ],
     "booking_url": "https://www.google.com/travel/flights?tfs=GhoSCjIwMjctMDEtMTRqBRIDTEhScgUSA1lZWhoaEgoyMDI3LTAxLTE4agUSA1lZWnIFEgNMSFJCAQFIAZgBAQ%3D%3D&hl=en-GB&curr=GBP",
-    "id": "alert_fl_lhr_yyz_d9a0c2",
-    "created_at": "2026-11-30T00:17:42.245364",
-    "last_checked": "2026-11-30T00:17:42.245364"
+    "id": "alert_fl_lhr_yyz_e276f4",
+    "created_at": "2026-11-30T13:08:58.547864",
+    "last_checked": "2026-11-30T13:08:58.547864"
+  },
+  {
+    "mode": "flight",
+    "origin": "LHR",
+    "origin_name": "London Heathrow (LHR)",
+    "destination": "YYZ",
+    "destination_name": "Toronto Pearson (YYZ) \u2022 Air Canada / BA Direct Nonstop",
+    "date": "2027-02-10",
+    "return_date": "2027-02-18",
+    "return_origin": "LGW",
+    "target_price": 420,
+    "current_price": 496,
+    "currency": "GBP",
+    "is_triggered": false,
+    "operator": "Air Canada / British Airways (Direct Nonstop)",
+    "preferred_airlines": [
+      "Air Canada",
+      "British Airways",
+      "WestJet",
+      "Air Transat"
+    ],
+    "discouraged_carriers": [
+      "Air China",
+      "China Eastern"
+    ],
+    "price_history": [
+      {
+        "date": "2026-11-09",
+        "price": 567
+      },
+      {
+        "date": "2026-11-16",
+        "price": 529
+      },
+      {
+        "date": "2026-11-23",
+        "price": 512
+      },
+      {
+        "date": "2026-11-30",
+        "price": 496
+      }
+    ],
+    "booking_url": "https://www.google.com/travel/flights?tfs=GhoSCjIwMjctMDItMTBqBRIDTEhScgUSA1lZWhoaEgoyMDI3LTAyLTE4agUSA1lZWnIFEgNMR1dCAQFIAZgBAQ%3D%3D&hl=en-GB&curr=GBP",
+    "id": "alert_fl_lhr_yyz_eddedf",
+    "created_at": "2026-11-30T13:08:58.647154",
+    "last_checked": "2026-11-30T13:08:58.647154"
   }
 ]

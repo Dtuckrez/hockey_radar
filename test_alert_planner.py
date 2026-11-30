@@ -382,6 +382,110 @@ def test_canada_and_transatlantic_destinations(qapp):
     assert "Air Canada" in direct_route["legs"][0]["carrier"] or "British Airways" in direct_route["legs"][0]["carrier"]
 
 
+def test_trip_type_and_return_airport_selector(qapp):
+    pe = PricingEngine()
+    view = AlertPlannerView(pe, is_dark=True)
+    view.resize(1100, 750)
+    view.show()
+
+    # 1. Check trip type and return origin widgets exist
+    assert hasattr(view, "c_trip_type"), "Expected c_trip_type dropdown"
+    assert hasattr(view, "c_ret_origin"), "Expected c_ret_origin dropdown"
+    assert hasattr(view, "lbl_ret_airport"), "Expected lbl_ret_airport label"
+    assert view.c_trip_type.count() == 2
+    assert view.c_trip_type.itemData(0) == "round_trip"
+    assert view.c_trip_type.itemData(1) == "one_way"
+
+    # 2. Test dynamic population based on departure airport
+    # Change origin to MAN (Manchester)
+    man_idx = view.c_origin.findData("MAN")
+    assert man_idx >= 0
+    view.c_origin.setCurrentIndex(man_idx)
+
+    # c_ret_origin first choice should now be Manchester
+    assert view.c_ret_origin.count() > 0
+    assert view.c_ret_origin.itemData(0) == "MAN"
+    assert "Manchester" in view.c_ret_origin.itemText(0)
+
+    # Destination list should be tailored to Manchester departures
+    dest_codes_man = [view.c_dest.itemData(i) for i in range(view.c_dest.count())]
+    assert "YYZ" in dest_codes_man or "MCO" in dest_codes_man, "Expected transatlantic routes from Manchester"
+
+    # Change origin to LHR (London Heathrow)
+    lhr_idx = view.c_origin.findData("LHR")
+    assert lhr_idx >= 0
+    view.c_origin.setCurrentIndex(lhr_idx)
+
+    # c_ret_origin first choice should now be London Heathrow
+    assert view.c_ret_origin.itemData(0) == "LHR"
+    assert "Heathrow" in view.c_ret_origin.itemText(0)
+
+    # Destination list should contain flagship Canada routes
+    dest_codes_lhr = [view.c_dest.itemData(i) for i in range(view.c_dest.count())]
+    assert "YYZ" in dest_codes_lhr and "HKG" in dest_codes_lhr
+
+    # 3. Test toggling Trip Type dropdown to One-Way
+    view.toggle_create_form()  # expand form drawer
+    view.c_trip_type.setCurrentIndex(1)  # one_way
+    assert view.chk_round_trip.isChecked() is False
+    assert view.lbl_ret.isHidden() is True
+    assert view.c_date_ret.isHidden() is True
+    assert view.lbl_ret_airport.isHidden() is True
+    assert view.c_ret_origin.isHidden() is True
+
+    # Toggle back to Round-Trip
+    view.c_trip_type.setCurrentIndex(0)  # round_trip
+    assert view.chk_round_trip.isChecked() is True
+    assert view.lbl_ret.isHidden() is False
+    assert view.c_date_ret.isHidden() is False
+    assert view.lbl_ret_airport.isHidden() is False
+    assert view.c_ret_origin.isHidden() is False
+
+    # 4. Test Alert Creation with customized Return Airport (Open-Jaw)
+    # LHR -> YYZ, returning YYZ -> LGW
+    lgw_idx = view.c_ret_origin.findData("LGW")
+    assert lgw_idx >= 0
+    view.c_ret_origin.setCurrentIndex(lgw_idx)
+    view.c_date_dep.setDate(QDate(2027, 2, 10))
+    view.c_date_ret.setDate(QDate(2027, 2, 18))
+    view.c_spin_target.setValue(420)
+
+    prev_cnt = len(pe.load_alerts())
+    view.on_submit_new_alert()
+    new_alerts = pe.load_alerts()
+    assert len(new_alerts) == prev_cnt + 1
+
+    created = next((a for a in new_alerts if a.get("origin") == "LHR" and a.get("destination") == "YYZ" and a.get("date") == "2027-02-10"), None)
+    assert created is not None
+    assert created.get("return_origin") == "LGW", f"Expected return_origin 'LGW', got {created.get('return_origin')}"
+
+    # Verify portal URLs reflect return destination
+    urls = pe.build_flight_portal_urls("LHR", "YYZ", "YYZ", "2027-02-10", "2027-02-18", return_dest="LGW")
+    assert "google" in urls
+
+    # 5. Test AlertRouteIntelDialog with Trip Type and Return Origin
+    from ui.dialogs.alert_intel_dialog import AlertRouteIntelDialog
+    dlg = AlertRouteIntelDialog(created, pe, is_dark=True)
+    dlg.show()
+    assert hasattr(dlg, "c_trip_type")
+    assert hasattr(dlg, "c_ret_origin")
+    assert hasattr(dlg, "lbl_ret_airport")
+    assert dlg.c_trip_type.currentIndex() == 0  # round trip
+    assert dlg.c_ret_origin.isHidden() is False
+    assert dlg.c_ret_origin.currentData() == "LGW"
+
+    # Switch dialog to one-way and update
+    dlg.c_trip_type.setCurrentIndex(1)  # one_way
+    assert dlg.c_ret_origin.isHidden() is True
+    dlg.on_update_dates()
+
+    updated = pe.get_alert_by_id(created["id"])
+    assert updated.get("return_date") == ""
+
+    # Clean up created alert
+    pe.delete_alert(created["id"])
+
+
 if __name__ == "__main__":
     app = QApplication.instance()
     if not app:
@@ -402,5 +506,7 @@ if __name__ == "__main__":
     test_return_date_handling(app)
     print("Testing Canada & transatlantic destinations...")
     test_canada_and_transatlantic_destinations(app)
+    print("Testing trip type & return airport dropdown selection...")
+    test_trip_type_and_return_airport_selector(app)
     print("\n>>> ALL ALERT PLANNER TESTS PASSED SUCCESSFULLY! <<<")
 

@@ -2162,7 +2162,7 @@ class PricingEngine:
 
 
 
-    def build_flight_portal_urls(self, origin, out_airport, ret_airport, start_date, end_date):
+    def build_flight_portal_urls(self, origin, out_airport, ret_airport, start_date, end_date, return_dest=None):
         """Generates pre-filled round-trip search URLs for major flight portals (Google Flights, Skyscanner, Kayak, Ryanair, easyJet)."""
         def to_yymmdd(iso_date):
             parts = str(iso_date).split("-")
@@ -2174,6 +2174,7 @@ class PricingEngine:
         sky_ret = to_yymmdd(end_date)
         curr = self.config.get("currency", "GBP")
         ret_ap = ret_airport or out_airport
+        ret_dest = return_dest or origin
 
         # 1. Exact Round-Trip Google Flights Deep Link
         google_url = None
@@ -2182,7 +2183,7 @@ class PricingEngine:
                 q = create_query(
                     flights=[
                         FlightQuery(date=start_date, from_airport=origin, to_airport=out_airport),
-                        FlightQuery(date=end_date, from_airport=ret_ap, to_airport=origin)
+                        FlightQuery(date=end_date, from_airport=ret_ap, to_airport=ret_dest)
                     ],
                     trip="round-trip",
                     currency=curr,
@@ -2196,7 +2197,10 @@ class PricingEngine:
 
         if not google_url:
             import urllib.parse
-            q_text = f"flights from {origin} to {out_airport} on {start_date} through {end_date}"
+            if ret_dest and ret_dest != origin:
+                q_text = f"flights from {origin} to {out_airport} on {start_date} and {ret_ap} to {ret_dest} on {end_date}"
+            else:
+                q_text = f"flights from {origin} to {out_airport} on {start_date} through {end_date}"
             google_url = f"https://www.google.com/travel/flights?q={urllib.parse.quote(q_text)}&curr={curr}&hl=en-GB"
 
         # 2. Reliable Skyscanner Round-Trip URL with fallback to connecting routes

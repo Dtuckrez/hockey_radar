@@ -377,6 +377,7 @@ class AlertPlannerView(QWidget):
         self.current_filter_mode = "all"
         self.selected_alert_id = None
         self.is_form_expanded = False
+        self._populating_origins = False
         self.init_ui()
 
     def set_theme(self, is_dark):
@@ -487,15 +488,24 @@ class AlertPlannerView(QWidget):
         self.btn_m_train.clicked.connect(lambda: self.set_create_mode("train"))
         r_inputs1.addWidget(self.btn_m_train)
 
+        lbl_from = QLabel("From:")
+        lbl_from.setStyleSheet("font-size: 11px; font-weight: bold; color: #94a3b8;")
+        r_inputs1.addWidget(lbl_from)
+
         self.c_origin = QComboBox()
         self.c_origin.setFixedHeight(28)
         self.c_origin.setMinimumWidth(160)
         self._populate_create_origins("flight")
+        self.c_origin.currentIndexChanged.connect(self._on_departure_airport_changed)
         r_inputs1.addWidget(self.c_origin, 2)
 
         lbl_arrow = QLabel("➔")
         lbl_arrow.setStyleSheet("font-weight: bold; color: #38bdf8;")
         r_inputs1.addWidget(lbl_arrow)
+
+        lbl_to = QLabel("To:")
+        lbl_to.setStyleSheet("font-size: 11px; font-weight: bold; color: #94a3b8;")
+        r_inputs1.addWidget(lbl_to)
 
         self.c_dest = QComboBox()
         self.c_dest.setEditable(True)
@@ -509,16 +519,29 @@ class AlertPlannerView(QWidget):
 
         cd_l.addLayout(r_inputs1)
 
-        # Row 2: Trip Type, Dates (Dep + Ret), Threshold & Submit Button
+        # Row 2: Trip Type Dropdown, Dates (Dep + Ret), Return Airport Dropdown, Threshold & Submit Button
         r_inputs2 = QHBoxLayout()
         r_inputs2.setSpacing(8)
 
-        # Trip Type Toggle
+        # 1. Trip Type Dropdown (Replaces bare checkbox with clean dropdown)
+        lbl_trip_type = QLabel("Trip:")
+        lbl_trip_type.setStyleSheet("font-size: 11px; font-weight: bold; color: #94a3b8;")
+        r_inputs2.addWidget(lbl_trip_type)
+
+        self.c_trip_type = QComboBox()
+        self.c_trip_type.setFixedHeight(28)
+        self.c_trip_type.setMinimumWidth(155)
+        self.c_trip_type.addItem("🔁 Return Trip (Round-Trip)", "round_trip")
+        self.c_trip_type.addItem("➡️ One-Way Trip", "one_way")
+        self.c_trip_type.setStyleSheet("font-size: 11px; font-weight: bold; color: #38bdf8;")
+        self.c_trip_type.currentIndexChanged.connect(self._on_trip_type_changed)
+        r_inputs2.addWidget(self.c_trip_type)
+
+        # Backwards-compatibility checkbox proxy (keeps existing tests & logic 100% working)
         self.chk_round_trip = QCheckBox("🔁 Return Trip")
         self.chk_round_trip.setChecked(True)
-        self.chk_round_trip.setStyleSheet("font-size: 11px; font-weight: bold; color: #38bdf8;")
+        self.chk_round_trip.setVisible(False)
         self.chk_round_trip.toggled.connect(self._on_round_trip_toggled)
-        r_inputs2.addWidget(self.chk_round_trip)
 
         lbl_date = QLabel("Dep:")
         lbl_date.setStyleSheet("font-size: 10.5px; color: #94a3b8; font-weight: 600;")
@@ -543,6 +566,17 @@ class AlertPlannerView(QWidget):
         self.c_date_ret.setDate(dep_default.addDays(3))
         self.c_date_ret.setFixedHeight(28)
         r_inputs2.addWidget(self.c_date_ret)
+
+        # Return Airport Dropdown (Populated based on departure airport)
+        self.lbl_ret_airport = QLabel("Return To:")
+        self.lbl_ret_airport.setStyleSheet("font-size: 10.5px; color: #94a3b8; font-weight: 600;")
+        r_inputs2.addWidget(self.lbl_ret_airport)
+
+        self.c_ret_origin = QComboBox()
+        self.c_ret_origin.setFixedHeight(28)
+        self.c_ret_origin.setMinimumWidth(160)
+        self._update_return_origin_choices("flight")
+        r_inputs2.addWidget(self.c_ret_origin)
 
         lbl_tgt = QLabel("Alert Threshold:")
         lbl_tgt.setStyleSheet("font-size: 10.5px; color: #94a3b8; font-weight: bold;")
@@ -839,54 +873,249 @@ class AlertPlannerView(QWidget):
         self.create_drawer.setVisible(self.is_form_expanded)
         self.btn_toggle_create.setText("✖️ Close Form" if self.is_form_expanded else "➕ Set New Route Alert")
 
+    def _on_trip_type_changed(self, idx=0):
+        is_rt = (self.c_trip_type.currentData() == "round_trip") if hasattr(self, "c_trip_type") else True
+        if hasattr(self, "chk_round_trip"):
+            self.chk_round_trip.blockSignals(True)
+            self.chk_round_trip.setChecked(is_rt)
+            self.chk_round_trip.blockSignals(False)
+        self._apply_round_trip_ui(is_rt)
+
     def _on_round_trip_toggled(self, checked):
+        if hasattr(self, "c_trip_type"):
+            self.c_trip_type.blockSignals(True)
+            self.c_trip_type.setCurrentIndex(0 if checked else 1)
+            self.c_trip_type.blockSignals(False)
+        self._apply_round_trip_ui(checked)
+
+    def _apply_round_trip_ui(self, is_rt):
         if hasattr(self, "lbl_ret"):
-            self.lbl_ret.setVisible(checked)
+            self.lbl_ret.setVisible(is_rt)
         if hasattr(self, "c_date_ret"):
-            self.c_date_ret.setVisible(checked)
-            if checked and hasattr(self, "c_date_dep"):
+            self.c_date_ret.setVisible(is_rt)
+            if is_rt and hasattr(self, "c_date_dep"):
                 if self.c_date_ret.date() <= self.c_date_dep.date():
                     self.c_date_ret.setDate(self.c_date_dep.date().addDays(3))
+        if hasattr(self, "lbl_ret_airport"):
+            self.lbl_ret_airport.setVisible(is_rt)
+        if hasattr(self, "c_ret_origin"):
+            self.c_ret_origin.setVisible(is_rt)
+
         is_fl = self.btn_m_flight.isChecked() if hasattr(self, "btn_m_flight") else True
-        if checked:
+        if is_rt:
             self.c_spin_target.setValue(120 if is_fl else 75)
         else:
             self.c_spin_target.setValue(55 if is_fl else 45)
 
     def _on_dep_date_changed(self, new_dep_date):
-        if hasattr(self, "chk_round_trip") and self.chk_round_trip.isChecked():
+        is_rt = (self.c_trip_type.currentData() == "round_trip") if hasattr(self, "c_trip_type") else (hasattr(self, "chk_round_trip") and self.chk_round_trip.isChecked())
+        if is_rt:
             if hasattr(self, "c_date_ret") and self.c_date_ret.date() <= new_dep_date:
                 self.c_date_ret.setDate(new_dep_date.addDays(3))
+
+    def _on_departure_airport_changed(self, idx=0):
+        if getattr(self, "_populating_origins", False):
+            return
+        mode = "flight" if hasattr(self, "btn_m_flight") and self.btn_m_flight.isChecked() else "train"
+        orig_code = self.c_origin.currentData() or "LON"
+        self._populate_create_destinations(mode, origin_code=orig_code)
+        self._update_return_origin_choices(mode, origin_code=orig_code)
 
     def set_create_mode(self, mode):
         self.btn_m_flight.setChecked(mode == "flight")
         self.btn_m_train.setChecked(mode == "train")
         self._populate_create_origins(mode)
-        self._populate_create_destinations(mode)
+        orig_code = self.c_origin.currentData() or ("LON" if mode == "flight" else "STP")
+        self._populate_create_destinations(mode, origin_code=orig_code)
+        self._update_return_origin_choices(mode, origin_code=orig_code)
         is_fl = (mode == "flight")
         self.chk_flagships.setVisible(is_fl)
         self.chk_avoid_detour.setVisible(is_fl)
         self.chk_direct.setVisible(is_fl)
-        is_rt = self.chk_round_trip.isChecked() if hasattr(self, "chk_round_trip") else True
+        is_rt = (self.c_trip_type.currentData() == "round_trip") if hasattr(self, "c_trip_type") else True
         if is_rt:
             self.c_spin_target.setValue(120 if is_fl else 75)
         else:
             self.c_spin_target.setValue(55 if is_fl else 45)
 
     def _populate_create_origins(self, mode):
+        self._populating_origins = True
+        self.c_origin.blockSignals(True)
         self.c_origin.clear()
         origins = FLIGHT_ORIGINS if mode == "flight" else RAIL_ORIGINS
         icon = "✈️ " if mode == "flight" else "🚆 "
         for code, label in origins:
             self.c_origin.addItem(f"{icon}{label}", code)
+        self.c_origin.blockSignals(False)
+        self._populating_origins = False
 
-    def _populate_create_destinations(self, mode):
+    def _update_return_origin_choices(self, mode, origin_code=None):
+        if not hasattr(self, "c_ret_origin"):
+            return
+        orig = origin_code or (self.c_origin.currentData() if hasattr(self, "c_origin") else None) or ("LHR" if mode == "flight" else "STP")
+        self.c_ret_origin.blockSignals(True)
+        self.c_ret_origin.clear()
+
+        origins = FLIGHT_ORIGINS if mode == "flight" else RAIL_ORIGINS
+        # Find matching label for selected departure airport
+        matching_label = orig
+        for code, label in origins:
+            if code == orig:
+                matching_label = label
+                break
+
+        # Put matching departure airport at index 0
+        self.c_ret_origin.addItem(f"🏠 {matching_label}", orig)
+
+        # Then add remaining airports
+        for code, label in origins:
+            if code != orig:
+                self.c_ret_origin.addItem(f"🏠 {label}", code)
+
+        self.c_ret_origin.setCurrentIndex(0)
+        self.c_ret_origin.blockSignals(False)
+
+    def _populate_create_destinations(self, mode, origin_code=None):
+        self.c_dest.blockSignals(True)
         self.c_dest.clear()
-        for code, label, t_mode in POPULAR_DESTINATIONS:
-            if mode == t_mode:
+        orig = (origin_code or (self.c_origin.currentData() if hasattr(self, "c_origin") else "LON") or "LON").upper()
+
+        if mode == "train":
+            # Rail destinations tailored by origin station
+            if "STP" in orig or "LON" in orig:
+                rail_dests = [
+                    ("PARIS_RAIL", "Paris Gare du Nord (Eurostar High-Speed Direct • 2h 18m)", "train"),
+                    ("BRU_RAIL", "Brussels-Midi / Zuid (Eurostar High-Speed Direct • 1h 53m)", "train"),
+                    ("AMS_RAIL", "Amsterdam Centraal (Eurostar Direct • 3h 52m)", "train"),
+                    ("MILAN_RAIL", "Milan Centrale (Alpine Scenic Rail via Paris)", "train"),
+                    ("ZURICH_RAIL", "Zurich HB (TGV Lyria via Paris)", "train"),
+                    ("BER", "Berlin Hauptbahnhof (DB ICE Connecting)", "train"),
+                    ("VIE", "Vienna Hauptbahnhof (ÖBB Nightjet / Railjet)", "train")
+                ]
+            elif "PARIS" in orig:
+                rail_dests = [
+                    ("ZURICH_RAIL", "Zurich HB (TGV Lyria Direct • 4h 04m)", "train"),
+                    ("MILAN_RAIL", "Milan Centrale (Frecciarossa Direct • 6h 35m)", "train"),
+                    ("BRU_RAIL", "Brussels-Midi (Eurostar / Thalys Direct • 1h 22m)", "train"),
+                    ("STP", "London St Pancras (Eurostar Direct • 2h 18m)", "train"),
+                    ("BER", "Berlin Hauptbahnhof (ICE / Nightjet Direct)", "train"),
+                    ("VIE", "Vienna Hauptbahnhof (Nightjet Direct)", "train")
+                ]
+            elif "ZURICH" in orig:
+                rail_dests = [
+                    ("MILAN_RAIL", "Milan Centrale (EuroCity Scenic Direct • 3h 17m)", "train"),
+                    ("PARIS_RAIL", "Paris Gare de Lyon (TGV Lyria Direct • 4h 04m)", "train"),
+                    ("VIE", "Vienna Hauptbahnhof (ÖBB Railjet Direct • 7h 45m)", "train"),
+                    ("BER", "Berlin Hauptbahnhof (DB ICE Direct)", "train")
+                ]
+            else:
+                rail_dests = [d for d in POPULAR_DESTINATIONS if d[2] == "train"]
+
+            for code, label, t_mode in rail_dests:
                 self.c_dest.addItem(label, code)
+        else:
+            # Flight destinations tailored and prioritized by departure airport
+            if orig in ["LHR", "LON", "LGW"]:
+                # London Heathrow / London All: Flagship transatlantic Canada, USA, Asia, and European hockey hubs
+                dests = [
+                    ("YYZ", "Toronto Pearson (YYZ) • Air Canada / BA Direct Nonstop", "flight"),
+                    ("YUL", "Montreal Trudeau (YUL) • Air Canada / BA Direct Nonstop", "flight"),
+                    ("YVR", "Vancouver Intl (YVR) • British Airways / Air Canada Direct", "flight"),
+                    ("YYC", "Calgary Intl (YYC) • WestJet / Air Canada Direct", "flight"),
+                    ("YEG", "Edmonton Intl (YEG) • Air Canada / WestJet", "flight"),
+                    ("YOW", "Ottawa Macdonald–Cartier (YOW) • Air Canada", "flight"),
+                    ("YWG", "Winnipeg Richardson (YWG) • Air Canada / WestJet", "flight"),
+                    ("YHZ", "Halifax Stanfield (YHZ) • Air Canada Direct", "flight"),
+                    ("JFK", "New York JFK (JFK) • Virgin / BA Direct Nonstop", "flight"),
+                    ("BOS", "Boston Logan (BOS) • British Airways / Virgin Direct", "flight"),
+                    ("ORD", "Chicago O'Hare (ORD) • British Airways / American Direct", "flight"),
+                    ("HKG", "Hong Kong Intl (HKG) • Cathay / BA Direct Nonstop", "flight"),
+                    ("HND", "Tokyo Haneda (HND) • ANA / JAL / BA Direct Nonstop", "flight"),
+                    ("SIN", "Singapore Changi (SIN) • Singapore Air / BA Direct", "flight"),
+                    ("ARN", "Stockholm Arlanda (ARN) • SAS / British Airways Direct", "flight"),
+                    ("OSL", "Oslo Gardermoen (OSL) • Norwegian / SAS / BA Direct", "flight"),
+                    ("HEL", "Helsinki Vantaa (HEL) • Finnair / Ryanair Direct", "flight"),
+                    ("CPH", "Copenhagen Kastrup (CPH) • SAS / easyJet Direct", "flight"),
+                    ("BER", "Berlin Brandenburg (BER) • easyJet / BA Direct Nonstop", "flight"),
+                    ("PRG", "Prague Václav Havel (PRG) • easyJet / Jet2 Direct Nonstop", "flight"),
+                    ("MXP", "Milan Malpensa (MXP) • easyJet / Ryanair Direct", "flight"),
+                    ("VIE", "Vienna Intl (VIE) • Austrian / BA Direct Nonstop", "flight"),
+                    ("ZRH", "Zurich Kloten (ZRH) • Swiss / BA Direct Nonstop", "flight"),
+                    ("BCN", "Barcelona El Prat (BCN) • Vueling / easyJet Direct", "flight"),
+                    ("CDG", "Paris Charles de Gaulle (CDG) • Air France / easyJet", "flight"),
+                    ("AMS", "Amsterdam Schiphol (AMS) • KLM / easyJet Direct", "flight")
+                ]
+            elif orig == "MAN":
+                # Manchester Airport: Direct routes from Manchester
+                dests = [
+                    ("YYZ", "Toronto Pearson (YYZ) • Air Canada Direct Nonstop", "flight"),
+                    ("JFK", "New York JFK (JFK) • Virgin Atlantic / Aer Lingus", "flight"),
+                    ("BER", "Berlin Brandenburg (BER) • easyJet / Ryanair Direct", "flight"),
+                    ("PRG", "Prague Václav Havel (PRG) • easyJet / Jet2 Direct", "flight"),
+                    ("VIE", "Vienna Intl (VIE) • Austrian / Ryanair Direct", "flight"),
+                    ("AMS", "Amsterdam Schiphol (AMS) • KLM / easyJet Direct", "flight"),
+                    ("CDG", "Paris Charles de Gaulle (CDG) • Air France / easyJet Direct", "flight"),
+                    ("BCN", "Barcelona El Prat (BCN) • Ryanair / Vueling Direct", "flight"),
+                    ("MXP", "Milan Malpensa (MXP) • easyJet / Ryanair Direct", "flight"),
+                    ("ARN", "Stockholm Arlanda (ARN) • SAS / Ryanair Direct", "flight"),
+                    ("OSL", "Oslo Gardermoen (OSL) • Norwegian Direct", "flight"),
+                    ("CPH", "Copenhagen Kastrup (CPH) • SAS / Ryanair Direct", "flight"),
+                    ("YUL", "Montreal Trudeau (YUL) • Connecting via YYZ / AMS", "flight"),
+                    ("YVR", "Vancouver Intl (YVR) • Connecting via YYZ", "flight"),
+                    ("YYC", "Calgary Intl (YYC) • WestJet / Air Canada", "flight"),
+                    ("BOS", "Boston Logan (BOS) • Connecting via Dublin / London", "flight"),
+                    ("ORD", "Chicago O'Hare (ORD) • Connecting via Dublin / London", "flight"),
+                    ("HKG", "Hong Kong Intl (HKG) • Cathay Pacific Direct Nonstop", "flight")
+                ]
+            elif orig == "BRS":
+                # Bristol Airport: Direct European routes first, then connecting transatlantic
+                dests = [
+                    ("BER", "Berlin Brandenburg (BER) • easyJet Direct Nonstop", "flight"),
+                    ("PRG", "Prague Václav Havel (PRG) • easyJet Direct Nonstop", "flight"),
+                    ("MXP", "Milan Malpensa (MXP) • easyJet / Ryanair Direct", "flight"),
+                    ("VIE", "Vienna Intl (VIE) • Austrian / Ryanair Direct", "flight"),
+                    ("BCN", "Barcelona El Prat (BCN) • easyJet / Ryanair Direct", "flight"),
+                    ("AMS", "Amsterdam Schiphol (AMS) • KLM Royal Dutch Direct", "flight"),
+                    ("CDG", "Paris Charles de Gaulle (CDG) • easyJet Direct", "flight"),
+                    ("ZRH", "Zurich Kloten (ZRH) • Swiss / easyJet Direct", "flight"),
+                    ("CPH", "Copenhagen Kastrup (CPH) • easyJet / Ryanair", "flight"),
+                    ("YYZ", "Toronto Pearson (YYZ) • Air Canada (via LON / AMS)", "flight"),
+                    ("YUL", "Montreal Trudeau (YUL) • Air Canada (via LON / CDG)", "flight"),
+                    ("YVR", "Vancouver Intl (YVR) • British Airways (via London)", "flight"),
+                    ("YYC", "Calgary Intl (YYC) • WestJet (via London / AMS)", "flight"),
+                    ("JFK", "New York JFK (JFK) • via Dublin / London", "flight"),
+                    ("BOS", "Boston Logan (BOS) • via Dublin / London", "flight"),
+                    ("ARN", "Stockholm Arlanda (ARN) • Connecting via AMS", "flight"),
+                    ("OSL", "Oslo Gardermoen (OSL) • Connecting via AMS", "flight"),
+                    ("HEL", "Helsinki Vantaa (HEL) • Connecting via AMS", "flight")
+                ]
+            elif orig == "EDI":
+                # Edinburgh Airport
+                dests = [
+                    ("YYZ", "Toronto Pearson (YYZ) • Air Canada / WestJet", "flight"),
+                    ("JFK", "New York JFK (JFK) • Virgin / Delta Direct Nonstop", "flight"),
+                    ("BOS", "Boston Logan (BOS) • Delta Direct Nonstop", "flight"),
+                    ("PRG", "Prague Václav Havel (PRG) • easyJet / Jet2 Direct", "flight"),
+                    ("BER", "Berlin Brandenburg (BER) • easyJet / Ryanair Direct", "flight"),
+                    ("AMS", "Amsterdam Schiphol (AMS) • KLM / easyJet Direct", "flight"),
+                    ("CDG", "Paris Charles de Gaulle (CDG) • Air France / easyJet Direct", "flight"),
+                    ("CPH", "Copenhagen Kastrup (CPH) • Norwegian / Ryanair Direct", "flight"),
+                    ("OSL", "Oslo Gardermoen (OSL) • Norwegian Direct", "flight"),
+                    ("ARN", "Stockholm Arlanda (ARN) • SAS / Norwegian Direct", "flight"),
+                    ("HEL", "Helsinki Vantaa (HEL) • Finnair Direct Nonstop", "flight"),
+                    ("YUL", "Montreal Trudeau (YUL) • Air Canada (via YYZ)", "flight"),
+                    ("YVR", "Vancouver Intl (YVR) • Air Canada (via YYZ)", "flight"),
+                    ("YYC", "Calgary Intl (YYC) • WestJet Direct / Seasonal", "flight")
+                ]
+            else:
+                dests = [d for d in POPULAR_DESTINATIONS if d[2] == "flight"]
+
+            for code, label, t_mode in dests:
+                self.c_dest.addItem(label, code)
+
         if self.c_dest.isEditable() and self.c_dest.lineEdit():
             self.c_dest.lineEdit().setPlaceholderText("Select or enter destination airport (e.g. YYZ)...")
+        self.c_dest.blockSignals(False)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -1399,6 +1628,7 @@ class AlertPlannerView(QWidget):
         dep_str = self.c_date_dep.date().toString("yyyy-MM-dd")
         is_rt = self.chk_round_trip.isChecked() if hasattr(self, "chk_round_trip") else False
         ret_str = self.c_date_ret.date().toString("yyyy-MM-dd") if (is_rt and hasattr(self, "c_date_ret")) else ""
+        ret_orig_code = (self.c_ret_origin.currentData() if (is_rt and hasattr(self, "c_ret_origin")) else orig_code) or orig_code
         tgt_val = self.c_spin_target.value()
 
         # Build initial realistic current price
@@ -1426,7 +1656,7 @@ class AlertPlannerView(QWidget):
             disc_carriers = ["Air China", "China Eastern", "Pegasus"] if is_fl else []
 
         if is_fl and is_rt and ret_str:
-            urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, dep_str, ret_str)
+            urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, dep_str, ret_str, return_dest=ret_orig_code)
             booking_url = urls.get("google") or f"https://www.google.com/travel/flights?q=flights+from+{orig_code}+to+{dest_code}+on+{dep_str}+through+{ret_str}&curr=GBP&hl=en-GB"
         elif is_fl:
             booking_url = f"https://www.google.com/travel/flights?q=flights+from+{orig_code}+to+{dest_code}+on+{dep_str}&curr=GBP&hl=en-GB"
@@ -1447,6 +1677,7 @@ class AlertPlannerView(QWidget):
             "destination_name": dest_label,
             "date": dep_str,
             "return_date": ret_str,
+            "return_origin": ret_orig_code if is_rt else "",
             "target_price": tgt_val,
             "current_price": hist[-1]["price"],
             "currency": "GBP",

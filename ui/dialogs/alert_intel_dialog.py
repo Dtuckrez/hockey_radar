@@ -11,7 +11,7 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, QTimer, QDate
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFrame, QScrollArea, QWidget, QSpinBox, QDateEdit, QCheckBox
+    QFrame, QScrollArea, QWidget, QSpinBox, QDateEdit, QCheckBox, QComboBox
 )
 from PyQt6.QtGui import QCursor
 
@@ -195,6 +195,22 @@ class AlertRouteIntelDialog(QDialog):
         dates_edit_row = QHBoxLayout()
         dates_edit_row.setSpacing(8)
 
+        lbl_type = QLabel("Trip:")
+        lbl_type.setStyleSheet("font-size: 11px; font-weight: 600;")
+        dates_edit_row.addWidget(lbl_type)
+
+        self.c_trip_type = QComboBox()
+        self.c_trip_type.setFixedHeight(28)
+        self.c_trip_type.addItem("🔁 Return Trip (Round-Trip)", "round_trip")
+        self.c_trip_type.addItem("➡️ One-Way Trip", "one_way")
+        self.c_trip_type.setCurrentIndex(0 if bool(r_date) else 1)
+        dates_edit_row.addWidget(self.c_trip_type)
+
+        self.chk_round_trip = QCheckBox("Return Flight")
+        self.chk_round_trip.setChecked(bool(r_date))
+        self.chk_round_trip.setVisible(False)
+        dates_edit_row.addWidget(self.chk_round_trip)
+
         lbl_dep = QLabel("Outbound:")
         lbl_dep.setStyleSheet("font-size: 11px; font-weight: 600;")
         dates_edit_row.addWidget(lbl_dep)
@@ -207,12 +223,7 @@ class AlertRouteIntelDialog(QDialog):
         self.edit_date_dep.setFixedHeight(28)
         dates_edit_row.addWidget(self.edit_date_dep)
 
-        self.chk_round_trip = QCheckBox("Return Flight")
-        self.chk_round_trip.setChecked(bool(r_date))
-        self.chk_round_trip.setStyleSheet("font-size: 11px; font-weight: 600; color: #38bdf8;")
-        dates_edit_row.addWidget(self.chk_round_trip)
-
-        self.lbl_ret = QLabel("Return:")
+        self.lbl_ret = QLabel("Return Date:")
         self.lbl_ret.setStyleSheet("font-size: 11px; font-weight: 600;")
         dates_edit_row.addWidget(self.lbl_ret)
 
@@ -226,6 +237,19 @@ class AlertRouteIntelDialog(QDialog):
         self.edit_date_ret.setVisible(bool(r_date))
         dates_edit_row.addWidget(self.edit_date_ret)
 
+        self.lbl_ret_airport = QLabel("Return To:")
+        self.lbl_ret_airport.setStyleSheet("font-size: 11px; font-weight: 600;")
+        dates_edit_row.addWidget(self.lbl_ret_airport)
+
+        self.c_ret_origin = QComboBox()
+        self.c_ret_origin.setFixedHeight(28)
+        self.c_ret_origin.setMinimumWidth(150)
+        self._populate_ret_origin_choices()
+        self.lbl_ret_airport.setVisible(bool(r_date))
+        self.c_ret_origin.setVisible(bool(r_date))
+        dates_edit_row.addWidget(self.c_ret_origin)
+
+        self.c_trip_type.currentIndexChanged.connect(self._on_trip_type_changed)
         self.chk_round_trip.toggled.connect(self._on_rt_toggled)
         self.edit_date_dep.dateChanged.connect(self._on_dep_changed)
 
@@ -255,7 +279,8 @@ class AlertRouteIntelDialog(QDialog):
         # Build URLs
         self.portal_urls = {}
         if is_fl and self.pricing_engine:
-            self.portal_urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, s_date, r_date or s_date)
+            ret_orig_init = self.alert.get("return_origin") or orig_code
+            self.portal_urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, s_date, r_date or s_date, return_dest=ret_orig_init)
         b_url = self.alert.get("booking_url") or self.portal_urls.get("google")
 
         btn_grid = QHBoxLayout()
@@ -467,6 +492,40 @@ class AlertRouteIntelDialog(QDialog):
         if url:
             webbrowser.open(url)
 
+    def _populate_ret_origin_choices(self):
+        from ui.views.alert_planner_view import FLIGHT_ORIGINS, RAIL_ORIGINS
+        mode = self.alert.get("mode", "flight")
+        orig = self.alert.get("origin", "LHR")
+        saved_ret = self.alert.get("return_origin", "") or orig
+
+        self.c_ret_origin.blockSignals(True)
+        self.c_ret_origin.clear()
+
+        origins = FLIGHT_ORIGINS if mode == "flight" else RAIL_ORIGINS
+        matching_label = orig
+        for code, label in origins:
+            if code == orig:
+                matching_label = label
+                break
+
+        # Put matching departure airport at index 0
+        self.c_ret_origin.addItem(f"🏠 {matching_label}", orig)
+        for code, label in origins:
+            if code != orig:
+                self.c_ret_origin.addItem(f"🏠 {label}", code)
+
+        idx = self.c_ret_origin.findData(saved_ret)
+        if idx >= 0:
+            self.c_ret_origin.setCurrentIndex(idx)
+        else:
+            self.c_ret_origin.setCurrentIndex(0)
+        self.c_ret_origin.blockSignals(False)
+
+    def _on_trip_type_changed(self, idx):
+        is_rt = (self.c_trip_type.currentData() == "round_trip")
+        self.chk_round_trip.setChecked(is_rt)
+        self._on_rt_toggled(is_rt)
+
     def _on_rt_toggled(self, checked):
         if hasattr(self, "lbl_ret"):
             self.lbl_ret.setVisible(checked)
@@ -475,6 +534,10 @@ class AlertRouteIntelDialog(QDialog):
             if checked and hasattr(self, "edit_date_dep"):
                 if self.edit_date_ret.date() <= self.edit_date_dep.date():
                     self.edit_date_ret.setDate(self.edit_date_dep.date().addDays(3))
+        if hasattr(self, "lbl_ret_airport"):
+            self.lbl_ret_airport.setVisible(checked)
+        if hasattr(self, "c_ret_origin"):
+            self.c_ret_origin.setVisible(checked)
 
     def _on_dep_changed(self, new_dep):
         if hasattr(self, "chk_round_trip") and self.chk_round_trip.isChecked():
@@ -486,14 +549,16 @@ class AlertRouteIntelDialog(QDialog):
         if not aid or not self.pricing_engine:
             return
         new_dep = self.edit_date_dep.date().toString("yyyy-MM-dd")
-        new_ret = self.edit_date_ret.date().toString("yyyy-MM-dd") if self.chk_round_trip.isChecked() else ""
+        is_rt = self.chk_round_trip.isChecked()
+        new_ret = self.edit_date_ret.date().toString("yyyy-MM-dd") if is_rt else ""
 
         orig_code = self.alert.get("origin", "")
         dest_code = self.alert.get("destination", "")
+        ret_orig_code = (self.c_ret_origin.currentData() if (is_rt and hasattr(self, "c_ret_origin")) else orig_code) or orig_code
         is_fl = (self.alert.get("mode") == "flight")
 
         if is_fl and new_ret:
-            self.portal_urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, new_dep, new_ret)
+            self.portal_urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, new_dep, new_ret, return_dest=ret_orig_code)
             booking_url = self.portal_urls.get("google") or f"https://www.google.com/travel/flights?q=flights+from+{orig_code}+to+{dest_code}+on+{new_dep}+through+{new_ret}&curr=GBP&hl=en-GB"
         elif is_fl:
             self.portal_urls = self.pricing_engine.build_flight_portal_urls(orig_code, dest_code, dest_code, new_dep, new_dep)
@@ -504,13 +569,15 @@ class AlertRouteIntelDialog(QDialog):
         updates = {
             "date": new_dep,
             "return_date": new_ret,
+            "return_origin": ret_orig_code if new_ret else "",
             "booking_url": booking_url
         }
         self.pricing_engine.update_alert(aid, updates)
         self.alert.update(updates)
 
         # Update header banner dates
-        dates_str = f"<b>Outbound:</b> {new_dep}" + (f"  •  <b>Return:</b> {new_ret}" if new_ret else "  •  <b>One-way</b>")
+        ret_label = f" (Return to {ret_orig_code})" if (new_ret and ret_orig_code != orig_code) else ""
+        dates_str = f"<b>Outbound:</b> {new_dep}" + (f"  •  <b>Return:</b> {new_ret}{ret_label}" if new_ret else "  •  <b>One-way</b>")
         operator = self.alert.get("operator", "Commercial Carrier")
         self.sub_lbl.setText(f"{dates_str}  •  <b>Preferred Operator:</b> {operator}")
 
